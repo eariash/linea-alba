@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Línea Alba</title>
+<meta name="description" content="Línea Alba — libro de fotos">
+<link rel="preload" as="image" href="pages/p-01.jpg">
+<style>
+  :root{
+    --bg:#2a2220; --bg2:#3a2f2c; --ink:#f4e6df; --muted:#bfa9a0; --accent:#e9b9a6;
+    --ctrl-h:64px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:radial-gradient(120% 90% at 50% 40%,var(--bg2),var(--bg) 70%);color:var(--ink);
+    font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+  .stage{position:fixed;inset:0 0 var(--ctrl-h) 0;display:flex;align-items:center;justify-content:center;padding:18px 18px 4px}
+  .shift{transition:transform .9s cubic-bezier(.45,.05,.2,1)}
+  #book{width:300px;height:200px}
+  .page.--left,.page.--right{box-shadow:0 14px 30px -8px rgba(0,0,0,.5)}
+
+  .page{background:#f7d9cc;overflow:hidden}
+  .page img{width:100%;height:100%;object-fit:cover;display:block;user-select:none;-webkit-user-drag:none;pointer-events:none;
+    opacity:0;transition:opacity .35s}
+  .page img.ok{opacity:1}
+  /* lomo / curvatura del papel en páginas independientes */
+  .page::after{content:"";position:absolute;top:0;bottom:0;width:9%;pointer-events:none}
+  .page.--left::after{right:0;background:linear-gradient(to left,rgba(0,0,0,.22),rgba(0,0,0,.06) 30%,rgba(0,0,0,0))}
+  .page.--right::after{left:0;background:linear-gradient(to right,rgba(0,0,0,.22),rgba(0,0,0,.06) 30%,rgba(0,0,0,0))}
+  /* dobles páginas continuas: casi sin pliegue para que la imagen se lea como una sola */
+  .page.pano::after{display:none}
+  /* tapas duras */
+  .page.hard::after{display:none}
+  .page.cover{box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+  .page.cover.--right::before,.page.cover.--left::before{content:"";position:absolute;top:0;bottom:0;width:3.5%;z-index:1;pointer-events:none}
+  .page.cover.--right::before{left:0;background:linear-gradient(to right,rgba(0,0,0,.28),rgba(255,255,255,.12) 45%,rgba(0,0,0,0))}
+  .page.cover.--left::before{right:0;background:linear-gradient(to left,rgba(0,0,0,.28),rgba(255,255,255,.12) 45%,rgba(0,0,0,0))}
+  body.portrait .page::after{display:none}
+
+  .hint{position:fixed;left:50%;bottom:calc(var(--ctrl-h) + 10px);transform:translateX(-50%);color:var(--muted);font-size:13px;
+    letter-spacing:.04em;pointer-events:none;transition:opacity .5s;text-align:center;width:max-content;max-width:90vw}
+  .hint.hide{opacity:0}
+
+  .controls{position:fixed;left:0;right:0;bottom:0;height:var(--ctrl-h);display:flex;align-items:center;justify-content:center;gap:10px;
+    padding:0 12px env(safe-area-inset-bottom)}
+  button{appearance:none;border:1px solid rgba(244,230,223,.18);background:rgba(255,255,255,.05);color:var(--ink);border-radius:999px;
+    height:40px;min-width:40px;padding:0 14px;font:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    transition:background .2s,border-color .2s,opacity .2s}
+  button:hover{background:rgba(255,255,255,.12);border-color:rgba(244,230,223,.35)}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  button:disabled{opacity:.3;cursor:default}
+  button svg{width:18px;height:18px}
+  .count{min-width:120px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
+  #range{width:min(260px,30vw);accent-color:var(--accent)}
+  @media (max-width:640px){ #range{display:none} .count{min-width:90px} }
+
+  .loader{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);letter-spacing:.08em;font-size:13px;
+    transition:opacity .5s}
+  .loader.hide{opacity:0;pointer-events:none}
+  noscript{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+</style>
+</head>
+<body>
+<div class="loader" id="loader">Cargando…</div>
+<div class="stage"><div class="shift" id="shift"><div id="book"></div></div></div>
+<div class="hint" id="hint">Toca la portada o arrastra su esquina para abrir el libro</div>
+<nav class="controls" aria-label="Navegación del libro">
+  <button id="first" aria-label="Ir a la portada" title="Portada"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg></button>
+  <button id="prev" aria-label="Página anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+  <span class="count" id="count" aria-live="polite">Portada</span>
+  <input type="range" id="range" min="0" max="97" value="0" aria-label="Ir a página">
+  <button id="next" aria-label="Página siguiente"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+  <button id="fs" aria-label="Pantalla completa" title="Pantalla completa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+</nav>
+<noscript>Este libro necesita JavaScript.</noscript>
+
+<script src="vendor/page-flip.browser.js"></script>
+<script>
+(function(){
+  const TOTAL = 98;
+  // Dobles páginas continuas (detectadas comparando los bordes junto al lomo).
+  // Número de la página izquierda (1-based); la derecha es +1.
+  const PANO_LEFT = [4,6,8,20,32,56,74,92,94];
+  const HARD = [1,2,97,98];                 // tapa, contratapa y sus reversos
+  const pano = new Set();
+  PANO_LEFT.forEach(n => { pano.add(n); pano.add(n+1); });
+
+  const book = document.getElementById('book');
+  const pad = n => String(n).padStart(2,'0');
+  for (let n = 1; n <= TOTAL; n++){
+    const d = document.createElement('div');
+    d.className = 'page' + (pano.has(n) ? ' pano' : '') + (HARD.includes(n) ? ' hard' : '') + (n===1||n===TOTAL ? ' cover' : '');
+    if (HARD.includes(n)) d.dataset.density = 'hard';
+    const img = document.createElement('img');
+    img.alt = n === 1 ? 'Portada: Línea Alba' : 'Página ' + n;
+    img.decoding = 'async';
+    img.dataset.src = 'pages/p-' + pad(n) + '.jpg';
+    img.onload = () => img.classList.add('ok');
+    img.onerror = () => { const t = (+img.dataset.try || 0) + 1; img.dataset.try = t;
+      if (t < 5) setTimeout(() => { img.src = img.dataset.src + '?r=' + t; }, 400 * t); };
+    d.appendChild(img);
+    book.appendChild(d);
+  }
+  const imgs = [...book.querySelectorAll('img')];
+  function preload(center){
+    for (let i = Math.max(0, center-6); i <= Math.min(TOTAL-1, center+10); i++){
+      const im = imgs[i]; if (!im.src) im.src = im.dataset.src;
+    }
+  }
+  preload(0);
+  // Carga el resto en segundo plano, poco a poco.
+  let bg = 0;
+  function idle(){ while (bg < TOTAL && imgs[bg].src) bg++; if (bg < TOTAL){ imgs[bg].src = imgs[bg].dataset.src; imgs[bg].onload = function(){ this.classList.add('ok'); setTimeout(idle, 120); }; } }
+
+  // El contenedor mide exactamente lo que el libro (evita que las tapas duras salten al animarse).
+  const stage = document.querySelector('.stage');
+  function fit(){
+    const cs = getComputedStyle(stage);
+    const W = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const H = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    let a = 3, w = Math.min(W, H * a);                  // doble página: 2 × (3:2)
+    if (w < 600){ a = 1.5; w = Math.min(W, H * a); }    // una sola página
+    w = Math.floor(w); book.style.width = w + 'px'; book.style.height = Math.floor(w / a) + 'px';
+  }
+  fit();
+  window.addEventListener('resize', fit);
+
+  const pf = new St.PageFlip(book, {
+    width: 765, height: 510, size: 'stretch',
+    minWidth: 300, maxWidth: 1500, minHeight: 200, maxHeight: 1000,
+    showCover: true, usePortrait: true, autoSize: false,
+    flippingTime: 950, maxShadowOpacity: 0.55, drawShadow: true,
+    mobileScrollSupport: false, swipeDistance: 25, showPageCorners: true
+  });
+  pf.loadFromHTML(book.querySelectorAll('.page'));
+
+  const shift = document.getElementById('shift');
+  const count = document.getElementById('count');
+  const range = document.getElementById('range');
+  const hint = document.getElementById('hint');
+  const $ = id => document.getElementById(id);
+
+  function isPortrait(){ return pf.getOrientation() === 'portrait'; }
+  function center(i){
+    // Centra el libro cuando está cerrado (solo se ve la tapa o la contratapa).
+    if (isPortrait()){ shift.style.transform = 'none'; return; }
+    const pw = pf.getBoundsRect().pageWidth;
+    if (i === 0) shift.style.transform = `translateX(${-pw/2}px)`;
+    else if (i >= TOTAL-1) shift.style.transform = `translateX(${pw/2}px)`;
+    else shift.style.transform = 'none';
+  }
+  function label(i){
+    if (i === 0) return 'Portada';
+    if (i >= TOTAL-1) return 'Contraportada';
+    if (isPortrait()) return `${i+1} / ${TOTAL}`;
+    const l = i % 2 === 1 ? i+1 : i;           // páginas visibles (1-based)
+    const r = Math.min(l+1, TOTAL);
+    return pano.has(l) && pano.has(r) && PANO_LEFT.includes(l) ? `${l}–${r} · doble` : `${l}–${r} / ${TOTAL}`;
+  }
+  function update(i){
+    count.textContent = label(i);
+    range.value = i;
+    $('prev').disabled = $('first').disabled = i === 0;
+    $('next').disabled = i >= TOTAL-1;
+    const panoPortrait = isPortrait() && pano.has(i+1);
+    hint.textContent = panoPortrait ? 'Doble página: gira el teléfono para verla completa'
+                                    : 'Toca la portada o arrastra su esquina para abrir el libro';
+    hint.classList.toggle('hide', !(i === 0 || panoPortrait));
+    document.body.classList.toggle('portrait', isPortrait());
+    center(i);
+    preload(i);
+  }
+
+  pf.on('flip', e => update(e.data));
+  pf.on('changeOrientation', () => update(pf.getCurrentPageIndex()));
+  pf.on('changeState', e => {
+    // Al empezar a abrir la tapa, el libro se desliza al centro a la vez que gira.
+    if ((e.data === 'flipping' || e.data === 'user_fold') && !isPortrait()){
+      const i = pf.getCurrentPageIndex();
+      if (i === 0 || i >= TOTAL-1) shift.style.transform = 'none';
+    }
+  });
+  pf.on('init', () => {
+    update(0);
+    requestAnimationFrame(() => { $('loader').classList.add('hide'); setTimeout(idle, 1500); });
+  });
+  // por si 'init' ya se disparó antes de registrar el listener
+  setTimeout(() => { if (!$('loader').classList.contains('hide')){ update(pf.getCurrentPageIndex()); $('loader').classList.add('hide'); setTimeout(idle,1500);} }, 400);
+
+  $('next').onclick = () => pf.flipNext();
+  $('prev').onclick = () => pf.flipPrev();
+  $('first').onclick = () => pf.flip(0);
+  range.oninput = () => { const v = +range.value; preload(v); count.textContent = label(v); };
+  range.onchange = () => pf.turnToPage(+range.value) || update(+range.value);
+  $('fs').onclick = () => {
+    const el = document.documentElement;
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (el.requestFullscreen) el.requestFullscreen();
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  };
+  document.addEventListener('keydown', e => {
+    if (e.target === range) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); pf.flipNext(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); pf.flipPrev(); }
+    else if (e.key === 'Home') pf.flip(0);
+    else if (e.key === 'End') pf.flip(TOTAL-1);
+  });
+  window.addEventListener('resize', () => setTimeout(() => center(pf.getCurrentPageIndex()), 60));
+})();
+</script>
+</body>
+</html>
